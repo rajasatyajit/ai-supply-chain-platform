@@ -1,0 +1,261 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model User {
+  id             String         @id @default(cuid())
+  email          String         @unique
+  name           String?
+  passwordHash   String
+  emailVerified  DateTime?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  subscription   Subscription?
+  usage          Usage[]
+  payments       Payment[]
+  apiKeys        ApiKey[]
+  overages       OveragePayment[]
+
+  @@index([email])
+}
+
+model Subscription {
+  id             String         @id @default(cuid())
+  userId         String         @unique
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  plan           Plan           @default(FREE)
+  status         SubStatus      @default(ACTIVE)
+  currentPeriodStart DateTime   @default(now())
+  currentPeriodEnd   DateTime
+  razorpaySubId  String?
+  paypalSubId    String?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model Usage {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  periodStart    DateTime
+  periodEnd      DateTime
+  apiCalls       Int            @default(0)
+  routeComputations Int         @default(0)
+  swarmExecutions Int           @default(0)
+  mcpToolCalls   Int            @default(0)
+  overageApiCalls Int           @default(0)
+  overageRouteCalls Int         @default(0)
+  overageSwarmCalls Int         @default(0)
+  overageMcpCalls Int           @default(0)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@unique([userId, periodStart])
+  @@index([userId, periodStart])
+}
+
+model Payment {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  amount         Int            // cents
+  currency       String         @default("USD")
+  provider       PaymentProvider
+  providerPaymentId String      @unique
+  providerOrderId   String?
+  status         PaymentStatus  @default(PENDING)
+  plan           Plan?
+  description    String?
+  metadata       Json?
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([providerPaymentId])
+  @@index([status])
+}
+
+model OveragePayment {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  paymentId      String?
+  amount         Int            // cents
+  callsPurchased Int
+  callType       CallType
+  status         OverageStatus  @default(PENDING)
+  createdAt      DateTime       @default(now())
+  updatedAt      DateTime       @updatedAt
+
+  @@index([userId])
+  @@index([status])
+}
+
+model ApiKey {
+  id             String         @id @default(cuid())
+  userId         String
+  user           User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name           String
+  keyHash        String         @unique  // SHA-256 hash, never store raw
+  keyPrefix      String         // first 8 chars for identification
+  lastUsedAt     DateTime?
+  expiresAt      DateTime?
+  revoked        Boolean        @default(false)
+  createdAt      DateTime       @default(now())
+
+  @@index([userId])
+  @@index([keyHash])
+}
+
+model RateLimitBucket {
+  id             String         @id
+  tokens         Float
+  lastRefill     DateTime
+  updatedAt      DateTime       @updatedAt
+
+  @@index([id])
+}
+
+model FacilityNode {
+  id                String   @id
+  type              String   // seaport, airport, rail_terminal, distribution_center, warehouse, inland_port, border_crossing, factory, granary, manufacturing_hub
+  name              String
+  lat               Float
+  lng               Float
+  region            String
+  country           String
+  status            String   @default("operational") // operational, degraded, congested, closed
+  congestionLevel   Float    @default(0)
+  processingTimeHours Float  @default(24)
+  capacity          Int      @default(0)
+  utilization       Float    @default(0)
+  metadata          Json     @default("{}")
+  source            String   @default("manual") // manual, unlocode, ourairports, overpass, agent-discovered
+  sourceId          String?  // external ID from source (e.g., UN/LOCODE code)
+  canonicalHash     String?  // sha256(normalizeName|geohash7|type) for dedup
+  confidence        Float    @default(0.5) // 0-1 discovery confidence
+  altNames          String[] @default([])  // alternative names from lower-confidence sources
+  discoveredAt      DateTime @default(now())
+  lastVerified      DateTime @default(now())
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+
+  outgoingEdges     LogisticsEdge[] @relation("FromNode")
+  incomingEdges     LogisticsEdge[] @relation("ToNode")
+
+  @@index([type])
+  @@index([country])
+  @@index([region])
+  @@index([source])
+  @@index([sourceId])
+  @@index([canonicalHash])
+  @@unique([source, sourceId])
+}
+
+model LogisticsEdge {
+  id                    String   @id
+  fromNodeId            String
+  toNodeId              String
+  mode                  String   // maritime, air, rail, road, pipeline
+  distanceKm            Float
+  baseDurationHours     Float
+  currentDurationHours  Float
+  baseCostUsd           Float
+  currentCostUsd        Float
+  reliability           Float    @default(0.9)
+  congestionLevel       Float    @default(0)
+  riskScore             Float    @default(0)
+  capacity              Int      @default(0)
+  activeDisruptions     String[] @default([])
+  metadata              Json     @default("{}")
+  source                String   @default("manual")
+  discoveredAt          DateTime @default(now())
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+
+  fromNode              FacilityNode @relation("FromNode", fields: [fromNodeId], references: [id], onDelete: Cascade)
+  toNode                FacilityNode @relation("ToNode", fields: [toNodeId], references: [id], onDelete: Cascade)
+
+  @@index([fromNodeId])
+  @@index([toNodeId])
+  @@index([mode])
+  @@unique([fromNodeId, toNodeId, mode])
+}
+
+model RouteGeometry {
+  id           String   @id @default(cuid())
+  edgeId       String   @unique   // LogisticsEdge.id
+  mode         String              // maritime, air, rail, road, pipeline
+  polyline     Json                // [[lng,lat], ...] full resolution GeoJSON coordinates
+  simplifiedZ5 Json?               // Douglas-Peucker simplified for zoom <= 5
+  simplifiedZ9 Json?               // Douglas-Peucker simplified for zoom <= 9
+  source       String              // osrm, maritime-waypoints, great-circle, rail-corridor
+  fetchedAt    DateTime @default(now())
+
+  @@index([mode])
+}
+
+model DiscoveryRun {
+  id            String   @id @default(cuid())
+  source        String   // unlocode, ourairports, overpass, agent
+  status        String   @default("running") // running, completed, failed
+  region        String?
+  facilityType  String?
+  nodesFound    Int      @default(0)
+  nodesCreated  Int      @default(0)
+  edgesCreated  Int      @default(0)
+  error         String?
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  metadata      Json     @default("{}")
+
+  @@index([source])
+  @@index([status])
+}
+
+enum Plan {
+  FREE
+  PRO
+  ENTERPRISE
+}
+
+enum SubStatus {
+  ACTIVE
+  PAST_DUE
+  CANCELLED
+  EXPIRED
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  PAYPAL
+}
+
+enum PaymentStatus {
+  PENDING
+  COMPLETED
+  FAILED
+  REFUNDED
+}
+
+enum OverageStatus {
+  PENDING
+  PAID
+  EXPIRED
+}
+
+enum CallType {
+  API
+  ROUTE
+  SWARM
+  MCP
+}

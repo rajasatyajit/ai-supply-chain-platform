@@ -1,0 +1,97 @@
+groups:
+  - name: halotracer-critical
+    interval: 30s
+    rules:
+      - alert: HighErrorRate
+        expr: >
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          / sum(rate(http_requests_total[5m])) > 0.05
+        for: 2m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HTTP error rate above 5%"
+          description: >
+            Error rate is {{ $value | humanizePercentage }} over the last 5 minutes.
+
+      - alert: HighP95Latency
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(http_request_duration_seconds_bucket[5m])) by (le)
+          ) > 5
+        for: 3m
+        labels:
+          severity: warning
+        annotations:
+          summary: "P95 latency above 5 seconds"
+          description: >
+            Global p95 latency is {{ $value | humanizeDuration }}.
+
+      - alert: GraphAnalyticsSlowQuery
+        expr: >
+          histogram_quantile(0.95,
+            sum(rate(graph_analytics_compute_seconds_bucket[5m])) by (le, algorithm)
+          ) > 10
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Graph analytics {{ $labels.algorithm }} p95 above 10s"
+          description: >
+            Algorithm {{ $labels.algorithm }} p95 compute time is {{ $value | humanizeDuration }}.
+
+  - name: halotracer-discovery
+    interval: 60s
+    rules:
+      - alert: DiscoveryWorkerStalled
+        expr: discovery_worker_active == 1
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Discovery worker has been running for over 15 minutes"
+          description: >
+            The discovery worker has been active continuously, which may indicate a stuck run.
+
+      - alert: DiscoveryQueueBackpressure
+        expr: discovery_queue_depth > 400
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Discovery write queue depth above 400 (max 500)"
+          description: >
+            Queue depth is {{ $value }}. Writes may be dropped if it reaches 500.
+
+      - alert: HighBackoffRate
+        expr: rate(discovery_backoff_events_total[30m]) > 0.1
+        for: 30m
+        labels:
+          severity: info
+        annotations:
+          summary: "Discovery frequently backing off due to peak traffic"
+          description: >
+            Discovery has been skipping cycles consistently. Check if OFFPEAK_RPM_THRESHOLD needs adjustment.
+
+  - name: halotracer-vessel-tracking
+    interval: 30s
+    rules:
+      - alert: NoActiveVessels
+        expr: vessel_tracking_simulated_vessels == 0
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "No simulated vessels active"
+          description: >
+            The vessel simulator reports 0 vessels. Check if the graph has maritime edges.
+
+      - alert: HighSSEConnectionCount
+        expr: vessel_tracking_active_connections > 200
+        for: 2m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Over 200 active SSE connections"
+          description: >
+            {{ $value }} SSE connections are active. Consider connection pooling or rate limiting.

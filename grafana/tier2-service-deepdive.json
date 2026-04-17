@@ -1,0 +1,436 @@
+{
+  "dashboard": {
+    "id": null,
+    "uid": "halotracer-tier2",
+    "title": "HaloTracer - Service Deep-Dive",
+    "description": "Tier 2: Per-service metrics, algorithm performance, route planning, vessel tracking internals",
+    "tags": ["halotracer", "tier2", "deepdive"],
+    "timezone": "browser",
+    "schemaVersion": 39,
+    "refresh": "30s",
+    "time": { "from": "now-1h", "to": "now" },
+    "templating": {
+      "list": [
+        {
+          "name": "datasource",
+          "type": "datasource",
+          "query": "prometheus",
+          "current": { "text": "default", "value": "default" }
+        },
+        {
+          "name": "route",
+          "type": "query",
+          "query": "label_values(http_requests_total, route)",
+          "datasource": { "uid": "${datasource}" },
+          "multi": true,
+          "includeAll": true,
+          "current": { "text": "All", "value": "$__all" }
+        }
+      ]
+    },
+    "panels": [
+      {
+        "id": 1,
+        "title": "",
+        "type": "row",
+        "gridPos": { "h": 1, "w": 24, "x": 0, "y": 0 },
+        "collapsed": false,
+        "panels": [],
+        "repeat": null
+      },
+      {
+        "id": 2,
+        "title": "Graph Analytics - Compute Time by Algorithm",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 1 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(graph_analytics_compute_seconds_bucket[$__rate_interval])) by (le, algorithm))",
+            "legendFormat": "{{ algorithm }} p50"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(graph_analytics_compute_seconds_bucket[$__rate_interval])) by (le, algorithm))",
+            "legendFormat": "{{ algorithm }} p95"
+          },
+          {
+            "expr": "histogram_quantile(0.99, sum(rate(graph_analytics_compute_seconds_bucket[$__rate_interval])) by (le, algorithm))",
+            "legendFormat": "{{ algorithm }} p99"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 10,
+              "pointSize": 4
+            }
+          }
+        }
+      },
+      {
+        "id": 3,
+        "title": "Graph Analytics - Request Rate by Algorithm",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 1 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(rate(graph_query_total[$__rate_interval])) by (type)",
+            "legendFormat": "{{ type }}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 60,
+              "stacking": { "mode": "normal" }
+            }
+          }
+        }
+      },
+      {
+        "id": 10,
+        "title": "",
+        "type": "row",
+        "gridPos": { "h": 1, "w": 24, "x": 0, "y": 9 },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 11,
+        "title": "Route Planner - Compute Time by Optimization Strategy",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 10 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "histogram_quantile(0.50, sum(rate(route_planner_duration_seconds_bucket[$__rate_interval])) by (le, optimize_for))",
+            "legendFormat": "{{ optimize_for }} p50"
+          },
+          {
+            "expr": "histogram_quantile(0.95, sum(rate(route_planner_duration_seconds_bucket[$__rate_interval])) by (le, optimize_for))",
+            "legendFormat": "{{ optimize_for }} p95"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "s",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 10
+            }
+          }
+        }
+      },
+      {
+        "id": 12,
+        "title": "Route Planner - Request Volume & Success Rate",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 10 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(rate(route_planner_requests_total{status=\"success\"}[$__rate_interval])) by (optimize_for)",
+            "legendFormat": "{{ optimize_for }} success"
+          },
+          {
+            "expr": "sum(rate(route_planner_requests_total{status=\"error\"}[$__rate_interval])) by (optimize_for)",
+            "legendFormat": "{{ optimize_for }} error"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 60,
+              "stacking": { "mode": "normal" }
+            }
+          }
+        }
+      },
+      {
+        "id": 20,
+        "title": "",
+        "type": "row",
+        "gridPos": { "h": 1, "w": 24, "x": 0, "y": 18 },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 21,
+        "title": "Vessel Tracking - Active SSE Connections",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 8, "x": 0, "y": 19 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "vessel_tracking_active_connections",
+            "legendFormat": "Active Connections"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 20,
+              "gradientMode": "scheme"
+            },
+            "color": { "mode": "fixed", "fixedColor": "purple" }
+          }
+        }
+      },
+      {
+        "id": 22,
+        "title": "Vessel Tracking - Simulated Vessel Count",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 8, "x": 8, "y": 19 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "vessel_tracking_simulated_vessels",
+            "legendFormat": "Vessels"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 20,
+              "gradientMode": "scheme"
+            },
+            "color": { "mode": "fixed", "fixedColor": "blue" }
+          }
+        }
+      },
+      {
+        "id": 23,
+        "title": "Vessel Tracking - Connections per Vessel",
+        "type": "gauge",
+        "gridPos": { "h": 8, "w": 8, "x": 16, "y": 19 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "vessel_tracking_active_connections / (vessel_tracking_simulated_vessels > 0 or vector(1))",
+            "legendFormat": "conn/vessel"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "min": 0,
+            "max": 10,
+            "thresholds": {
+              "steps": [
+                { "value": 0, "color": "green" },
+                { "value": 3, "color": "yellow" },
+                { "value": 7, "color": "red" }
+              ]
+            }
+          }
+        }
+      },
+      {
+        "id": 30,
+        "title": "",
+        "type": "row",
+        "gridPos": { "h": 1, "w": 24, "x": 0, "y": 27 },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 31,
+        "title": "Discovery - Run Duration Distribution",
+        "type": "heatmap",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 28 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(increase(discovery_run_duration_seconds_bucket[$__rate_interval])) by (le)",
+            "legendFormat": "{{ le }}",
+            "format": "heatmap"
+          }
+        ],
+        "options": {
+          "calculate": false,
+          "color": {
+            "mode": "scheme",
+            "scheme": "Oranges"
+          },
+          "yAxis": { "unit": "s" }
+        }
+      },
+      {
+        "id": 32,
+        "title": "Discovery - Entities by Class & Region",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 28 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(rate(discovery_entities_total[$__rate_interval])) by (class, region)",
+            "legendFormat": "{{ class }} / {{ region }}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 70,
+              "stacking": { "mode": "normal" }
+            }
+          }
+        }
+      },
+      {
+        "id": 33,
+        "title": "Discovery - Dedup Rejection Rate",
+        "type": "timeseries",
+        "gridPos": { "h": 7, "w": 8, "x": 0, "y": 36 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(rate(discovery_duplicates_rejected_total[$__rate_interval])) by (reason)",
+            "legendFormat": "{{ reason }}"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 30
+            }
+          }
+        }
+      },
+      {
+        "id": 34,
+        "title": "Discovery - Backoff Events (Peak Traffic Skips)",
+        "type": "timeseries",
+        "gridPos": { "h": 7, "w": 8, "x": 8, "y": 36 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "rate(discovery_backoff_events_total[$__rate_interval])",
+            "legendFormat": "Backoff Events/s"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 80
+            },
+            "color": { "mode": "fixed", "fixedColor": "orange" }
+          }
+        }
+      },
+      {
+        "id": 35,
+        "title": "Discovery - Queue Depth & Worker State",
+        "type": "timeseries",
+        "gridPos": { "h": 7, "w": 8, "x": 16, "y": 36 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "discovery_queue_depth",
+            "legendFormat": "Queue Depth"
+          },
+          {
+            "expr": "discovery_worker_active",
+            "legendFormat": "Worker Active"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "short",
+            "custom": {
+              "drawStyle": "line",
+              "lineWidth": 2,
+              "fillOpacity": 15
+            }
+          },
+          "overrides": [
+            {
+              "matcher": { "id": "byName", "options": "Worker Active" },
+              "properties": [
+                { "id": "custom.drawStyle", "value": "bars" },
+                { "id": "custom.fillOpacity", "value": 40 },
+                { "id": "color", "value": { "mode": "fixed", "fixedColor": "green" } }
+              ]
+            }
+          ]
+        }
+      },
+      {
+        "id": 40,
+        "title": "",
+        "type": "row",
+        "gridPos": { "h": 1, "w": 24, "x": 0, "y": 43 },
+        "collapsed": false,
+        "panels": []
+      },
+      {
+        "id": 41,
+        "title": "HTTP Latency Heatmap (All Routes)",
+        "type": "heatmap",
+        "gridPos": { "h": 8, "w": 12, "x": 0, "y": 44 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(increase(http_request_duration_seconds_bucket{route=~\"$route\"}[$__rate_interval])) by (le)",
+            "legendFormat": "{{ le }}",
+            "format": "heatmap"
+          }
+        ],
+        "options": {
+          "calculate": false,
+          "color": {
+            "mode": "scheme",
+            "scheme": "Spectral",
+            "reverse": true
+          },
+          "yAxis": { "unit": "s" }
+        }
+      },
+      {
+        "id": 42,
+        "title": "HTTP Status Distribution by Route",
+        "type": "timeseries",
+        "gridPos": { "h": 8, "w": 12, "x": 12, "y": 44 },
+        "datasource": { "uid": "${datasource}" },
+        "targets": [
+          {
+            "expr": "sum(rate(http_requests_total{route=~\"$route\"}[$__rate_interval])) by (route, status)",
+            "legendFormat": "{{ route }} [{{ status }}]"
+          }
+        ],
+        "fieldConfig": {
+          "defaults": {
+            "unit": "reqps",
+            "custom": {
+              "drawStyle": "bars",
+              "fillOpacity": 70,
+              "stacking": { "mode": "normal" }
+            }
+          }
+        }
+      }
+    ]
+  },
+  "overwrite": true
+}
